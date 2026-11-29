@@ -190,6 +190,15 @@
   .tooltip-frac .tn { font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.45); width: 100%; text-align: center; padding-bottom: 1px; }
   .tooltip-frac .td { opacity: 0.75; padding-top: 1px; }
 
+  /* ── Game log tooltip ── */
+  .gamelog-tooltip.visible { display: block; padding: 7px 10px; }
+  .gl-title { font-size: 10px; opacity: 0.7; margin-bottom: 4px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
+  .gl-table { border-collapse: collapse; font-size: 11px; }
+  .gl-table th { font-size: 9px; opacity: 0.6; font-weight: 600; padding: 1px 7px; text-align: right; }
+  .gl-table td { padding: 2px 7px; text-align: right; font-variant-numeric: tabular-nums; }
+  .gl-table th:first-child, .gl-table td:first-child { text-align: left; }
+  .gl-empty { opacity: 0.7; font-size: 11px; padding: 2px 0; }
+
   /* ── Game footer ── */
   /* ── Game footer ── */
   .game-footer { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--border); background: #f4ebdd; }
@@ -341,6 +350,7 @@
 <div class="player-tooltip" id="player-tooltip"></div>
 <div class="stat-tooltip"   id="pass-tooltip"></div>
 <div class="stat-tooltip"   id="rush-rec-tooltip"></div>
+<div class="stat-tooltip gamelog-tooltip" id="gamelog-tooltip"></div>
 
 <script>
 // ── Constants ─────────────────────────────────────────────
@@ -376,7 +386,7 @@ const STAT_SECTIONS = [
     fracs: function(s,c) { return [
       ['rushingYards',       'RushYds', 'rush'],
       ['rushingTouchdowns',  'TD',      'rushtd'],
-      ['rushingAttempts',    'Att',     'rush'],
+      ['rushingAttempts',    'Att',     'rushlog'],
     ]; }
   },
   {
@@ -386,7 +396,7 @@ const STAT_SECTIONS = [
     fracs: function(s,c) { return [
       ['receivingYards',       'RecYds', 'rec'],
       ['receivingTouchdowns',  'TD',     'rectd'],
-      ['receivingTargets',     'Tgt',    'rec'],
+      ['receivingTargets',     'Tgt',    'reclog'],
     ]; }
   },
 ];
@@ -962,11 +972,15 @@ function attachTooltipListeners(card) {
       else if (type === 'rush') showRushRecTooltip(frac, true);
       else if (type === 'rec')  showRushRecTooltip(frac, false);
       else if (type === 'rushtd') showTDPerGameTooltip(frac, 'rushingTouchdowns');
+      else if (type === 'rushlog') showGameLogTooltip(frac, 'rushing');
+      else if (type === 'reclog')  showGameLogTooltip(frac, 'receiving');
       else if (type === 'rectd')  showTDPerGameTooltip(frac, 'receivingTouchdowns');
     });
     frac.addEventListener('mouseleave', function() {
       document.getElementById('pass-tooltip').classList.remove('visible');
       document.getElementById('rush-rec-tooltip').classList.remove('visible');
+      document.getElementById('gamelog-tooltip').classList.remove('visible');
+      _glEl = null;
     });
   });
 }
@@ -1179,6 +1193,112 @@ function showPassTooltip(el) {
   positionTooltip(tip, el);
 }
 
+// ── Game log (last 5 games) ──────────────────────────────
+var gameLogCache = {};
+var _glEl = null;
+
+async function fetchGameLog(pid, season) {
+  var key = pid + '_' + season;
+  if (gameLogCache[key] !== undefined) return gameLogCache[key];
+  var d = null;
+  try {
+    d = await limited(function() { return withTimeout(fetchWithFallback(
+      'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + pid + '/gamelog?season=' + season
+    )); });
+  } catch(e) { d = null; }
+  gameLogCache[key] = d;
+  return d;
+}
+
+// Walk the response and collect every block that has stat names + events with stats arrays.
+function collectGameLogBlocks(node, names, seasonName, out) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { node.forEach(function(n) { collectGameLogBlocks(n, names, seasonName, out); }); return; }
+  if (Array.isArray(node.names) && node.names.length && typeof node.names[0] === 'string') names = node.names;
+  var label = (typeof node.displayName === 'string' && node.displayName) || seasonName;
+  if (Array.isArray(node.events) && node.events.length && node.events[0] && Array.isArray(node.events[0].stats)) {
+    out.push({ names: names || [], season: label || '', events: node.events });
+  }
+  Object.keys(node).forEach(function(k) {
+    if (k === 'events' && !Array.isArray(node[k])) return; // skip the eventId -> info map
+    collectGameLogBlocks(node[k], names, label, out);
+  });
+}
+
+function parseGameLog(d, kind) {
+  if (!d) return [];
+  var blocks = [];
+  collectGameLogBlocks(d, null, '', blocks);
+  var needle = kind === 'rushing' ? 'rushingAttempts' : 'receptions';
+  var info = (d.events && !Array.isArray(d.events)) ? d.events : {};
+  var seen = {}, games = [];
+  blocks.forEach(function(b) {
+    if (b.names.indexOf(needle) === -1) return;
+    if (/preseason/i.test(b.season) && nflSeasonType !== 1) return;
+    b.events.forEach(function(ev) {
+      if (!ev.eventId || seen[ev.eventId]) return;
+      seen[ev.eventId] = true;
+      var stats = {};
+      b.names.forEach(function(nm, i) { stats[nm] = ev.stats[i]; });
+      var meta = info[ev.eventId] || {};
+      games.push({
+        date: meta.gameDate || ev.gameDate || '',
+        opp: (meta.opponent && (meta.opponent.abbreviation || meta.opponent.displayName)) || '',
+        atVs: meta.atVs || '',
+        result: meta.gameResult || '',
+        stats: stats
+      });
+    });
+  });
+  return games;
+}
+
+async function loadLastGames(pid, kind) {
+  var yr = nflSeasonYear || new Date().getFullYear();
+  var games = parseGameLog(await fetchGameLog(pid, yr), kind);
+  if (games.length < 5) games = games.concat(parseGameLog(await fetchGameLog(pid, yr - 1), kind));
+  games.sort(function(a, b) { return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0); });
+  return games.slice(0, 5);
+}
+
+function renderGameLog(games, kind) {
+  var title = kind === 'rushing' ? 'Last 5 games \u00b7 Rushing' : 'Last 5 games \u00b7 Receiving';
+  if (!games.length) return '<div class="gl-title">' + title + '</div><div class="gl-empty">No game log available</div>';
+  var cols = kind === 'rushing'
+    ? [['Att','rushingAttempts'],['Yds','rushingYards'],['TD','rushingTouchdowns']]
+    : [['Tgt','receivingTargets'],['Rec','receptions'],['Yds','receivingYards'],['TD','receivingTouchdowns']];
+  var head = '<tr><th>Game</th>' + cols.map(function(cl) { return '<th>' + cl[0] + '</th>'; }).join('') + '</tr>';
+  var rows = games.map(function(g) {
+    var dt = g.date ? new Date(g.date) : null;
+    var ds = dt && !isNaN(dt) ? (dt.getMonth() + 1) + '/' + dt.getDate() : '';
+    var label = ds + ' ' + (g.atVs || '') + ' ' + (g.opp || '');
+    if (g.result) label += ' ' + g.result;
+    var cells = cols.map(function(cl) {
+      var v = g.stats[cl[1]];
+      return '<td>' + (v === undefined || v === null || v === '' ? '\u2014' : v) + '</td>';
+    }).join('');
+    return '<tr><td>' + label.replace(/\s+/g, ' ').trim() + '</td>' + cells + '</tr>';
+  }).join('');
+  return '<div class="gl-title">' + title + '</div><table class="gl-table">' + head + rows + '</table>';
+}
+
+function showGameLogTooltip(el, kind) {
+  var tip = document.getElementById('gamelog-tooltip');
+  var pid = el.dataset.pid;
+  _glEl = el;
+  tip.innerHTML = '<div class="gl-empty">Loading game log\u2026</div>';
+  positionTooltip(tip, el);
+  loadLastGames(pid, kind).then(function(games) {
+    if (_glEl !== el || !tip.classList.contains('visible')) return;
+    tip.innerHTML = renderGameLog(games, kind);
+    positionTooltip(tip, el);
+  }).catch(function() {
+    if (_glEl !== el) return;
+    tip.innerHTML = '<div class="gl-empty">Game log unavailable</div>';
+    positionTooltip(tip, el);
+  });
+}
+
 function totalTD(stats, isSeason) {
   if (!stats) return isSeason ? '0' : '\u2014';
   var keys = ['rushingTouchdowns', 'receivingTouchdowns'];
@@ -1364,6 +1484,7 @@ async function runDiagnostics() {
   const endpoints = [
     ['Common v3 /stats (Mahomes)',   'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + TEST_ID + '/stats'],
     ['Common v3 /stats (example)',   'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + TEST_ID2 + '/stats'],
+    ['Game log (Mahomes)',           'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + TEST_ID + '/gamelog?season=' + (yr-1)],
     ['Core API prev year',           ESPN_CORE + '/seasons/' + (yr-1) + '/types/2/athletes/' + TEST_ID + '/statistics/0'],
     ['StatisticsLog',                ESPN_CORE + '/athletes/' + TEST_ID + '/statisticslog'],
   ];
