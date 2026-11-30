@@ -1196,7 +1196,9 @@ function showPassTooltip(el) {
 // ── Game log (last 5 games) ──────────────────────────────
 var gameLogCache = {};
 var _glEl = null;
-var GL_SHIFT = -51; // px to nudge the game log popup left (more negative = further left)
+// px to nudge each game log popup left (more negative = further left).
+// Receiving is wider (4 columns vs 3), so it needs a bit more shift to line up like rushing.
+var GL_SHIFT = { rushing: -51, receiving: -69 };
 
 async function fetchGameLog(pid, season) {
   var key = pid + '_' + season;
@@ -1288,15 +1290,15 @@ function showGameLogTooltip(el, kind) {
   var pid = el.dataset.pid;
   _glEl = el;
   tip.innerHTML = '<div class="gl-empty">Loading game log\u2026</div>';
-  positionTooltip(tip, el, GL_SHIFT);
+  positionTooltip(tip, el, GL_SHIFT[kind]);
   loadLastGames(pid, kind).then(function(games) {
     if (_glEl !== el || !tip.classList.contains('visible')) return;
     tip.innerHTML = renderGameLog(games, kind);
-    positionTooltip(tip, el, GL_SHIFT);
+    positionTooltip(tip, el, GL_SHIFT[kind]);
   }).catch(function() {
     if (_glEl !== el) return;
     tip.innerHTML = '<div class="gl-empty">Game log unavailable</div>';
-    positionTooltip(tip, el, GL_SHIFT);
+    positionTooltip(tip, el, GL_SHIFT[kind]);
   });
 }
 
