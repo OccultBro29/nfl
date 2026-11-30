@@ -1146,12 +1146,12 @@ async function buildRosterCol(grouped) {
 }
 
 // ── Tooltips (MLB-style, three types) ─────────────────────
-function positionTooltip(tip, el) {
+function positionTooltip(tip, el, dx) {
   tip.style.top = '-9999px'; tip.style.left = '-9999px';
   tip.classList.add('visible');
   const rect    = el.getBoundingClientRect();
   const tipRect = tip.getBoundingClientRect();
-  tip.style.left = Math.max(4, rect.left + rect.width/2 - tipRect.width/2) + 'px';
+  tip.style.left = Math.max(4, rect.left + rect.width/2 - tipRect.width/2 + (dx || 0)) + 'px';
   tip.style.top  = (rect.top - tipRect.height - 4) + 'px';
 }
 
@@ -1196,6 +1196,7 @@ function showPassTooltip(el) {
 // ── Game log (last 5 games) ──────────────────────────────
 var gameLogCache = {};
 var _glEl = null;
+var GL_SHIFT = -40; // px to nudge the game log popup left (more negative = further left)
 
 async function fetchGameLog(pid, season) {
   var key = pid + '_' + season;
@@ -1287,15 +1288,15 @@ function showGameLogTooltip(el, kind) {
   var pid = el.dataset.pid;
   _glEl = el;
   tip.innerHTML = '<div class="gl-empty">Loading game log\u2026</div>';
-  positionTooltip(tip, el);
+  positionTooltip(tip, el, GL_SHIFT);
   loadLastGames(pid, kind).then(function(games) {
     if (_glEl !== el || !tip.classList.contains('visible')) return;
     tip.innerHTML = renderGameLog(games, kind);
-    positionTooltip(tip, el);
+    positionTooltip(tip, el, GL_SHIFT);
   }).catch(function() {
     if (_glEl !== el) return;
     tip.innerHTML = '<div class="gl-empty">Game log unavailable</div>';
-    positionTooltip(tip, el);
+    positionTooltip(tip, el, GL_SHIFT);
   });
 }
 
