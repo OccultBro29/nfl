@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NFL Skill Position Rosters</title>
+<title>NFL Offensive Player Stats</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -277,7 +277,7 @@
 <div class="page-container">
   <div class="page-header">
     <div>
-      <h1 class="page-title">Skill Position Rosters</h1>
+      <h1 class="page-title">Offensive Player Stats</h1>
       <div class="season-badge" id="date-subtitle">QB · RB · FB · WR · TE</div>
     </div>
     <div class="date-nav">
@@ -1198,7 +1198,7 @@ var gameLogCache = {};
 var _glEl = null;
 // px to nudge each game log popup left (more negative = further left).
 // Receiving is wider (4 columns vs 3), so it needs a bit more shift to line up like rushing.
-var GL_SHIFT = { rushing: -51, receiving: -68 };
+var GL_SHIFT = { rushing: -45, receiving: -60 };
 
 async function fetchGameLog(pid, season) {
   var key = pid + '_' + season;
