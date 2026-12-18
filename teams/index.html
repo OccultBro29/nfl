@@ -647,7 +647,6 @@ async function fetchTeamStats(teamId) {
   return { games, played: done.length, off: totals(games, 'off'), def: totals(games, 'def') };
 }
 
-const label0 = (sec, k) => sec.f[0][0] === k ? 1 : 0;
 
 // ── League ranks (per-game yards; offense: most = 1st, defense: fewest = 1st) ──
 const ordinal = n => n + (['th','st','nd','rd'][(n % 100 - 20) % 10] || ['th','st','nd','rd'][n % 100] || 'th');
@@ -662,17 +661,17 @@ async function rankLeague(loadId, status) {
   }));
   if (loadId !== _loadId) return 0;
   const ready = allTeamIds.filter(id => teamStats[id] && teamStats[id].games.length);
-  SECTIONS.forEach((sec, i) => ['off', 'def'].forEach(side => {
-    const key = sec.f[0][0];
+  SECTIONS.forEach((sec, i) => ['off', 'def'].forEach(side => [0, 1].forEach(fi => {
+    const key = sec.f[fi][0];
     const val = {};
     ready.forEach(id => { const t = teamStats[id][side]; val[id] = t[key] / t.n; });
-    document.querySelectorAll('.stat-frac[data-yds="1"][data-sec="' + i + '"][data-side="' + side + '"]').forEach(el => {
+    document.querySelectorAll('.stat-frac[data-fi="' + fi + '"][data-sec="' + i + '"][data-side="' + side + '"]').forEach(el => {
       const mine = val[el.dataset.team];
       if (mine === undefined) return;
       const better = ready.filter(id => side === 'off' ? val[id] > mine : val[id] < mine).length;
       el.querySelector('.rk').textContent = ' - ' + ordinal(better + 1);
     });
-  }));
+  })));
   return ready.length;
 }
 
@@ -694,10 +693,10 @@ function buildTeamCol(teamId, data) {
         '</span><span class="pos-group-line"></span></div><div class="team-row">' +
         sec.f.map(([k, label]) => {
           const rate = k === 'rtg';
-          return '<span class="stat-frac" data-team="' + teamId + '" data-side="' + side + '" data-sec="' + i + '" data-yds="' + (label0(sec, k)) + '">' +
+          return '<span class="stat-frac" data-team="' + teamId + '" data-side="' + side + '" data-sec="' + i + '" data-fi="' + sec.f.findIndex(x => x[0] === k) + '">' +
             '<span class="numer">' + fmt(t[k], rate ? 1 : 0) + '</span>' +
             '<span class="denom">' + (rate ? '—' : fmt(t[k] / t.n, 1)) + '</span>' +
-            '<span class="label">' + label + (label === 'Yds' ? '<span class="rk"></span>' : '') + '</span></span>';
+            '<span class="label">' + label + (label === 'Yds' || label === 'TD' ? '<span class="rk"></span>' : '') + '</span></span>';
         }).join('') + '</div>';
     }).join('') + '</div>').join('');
 }
