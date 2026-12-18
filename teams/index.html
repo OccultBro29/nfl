@@ -221,19 +221,6 @@
   /* ── Roster loading placeholder ── */
   .tbd-roster { color: var(--text-light); font-style: italic; font-size: 12px; padding: 8px 0; text-align: center; }
 
-  /* ── Diagnostics ── */
-  .diag-btn { font-size: 12px; padding: 6px 12px; border: 1px dashed var(--border); border-radius: 5px; background: none; color: var(--text-muted); cursor: pointer; font-family: inherit; }
-  .diag-btn:hover { background: #ece6da; }
-  #diag-panel { display: none; position: fixed; bottom: 20px; right: 20px; width: 520px; max-height: 70vh; overflow-y: auto; background: #1a1a2e; color: #e2e8f0; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,0.4); z-index: 9998; font-family: monospace; font-size: 11px; }
-  #diag-panel.open { display: block; }
-  #diag-header { padding: 10px 14px; background: rgba(255,255,255,0.07); display: flex; justify-content: space-between; align-items: center; border-radius: 10px 10px 0 0; }
-  #diag-header span { font-weight: 700; font-size: 12px; }
-  #diag-close { background: none; border: none; color: #9ca3af; cursor: pointer; font-size: 16px; }
-  #diag-body { padding: 14px; white-space: pre-wrap; line-height: 1.5; }
-  .diag-ok   { color: #4ade80; }
-  .diag-err  { color: #f87171; }
-  .diag-warn { color: #fbbf24; }
-  .diag-key  { color: #93c5fd; }
 
   /* ── Date nav label ── */
   .date-nav-label::after { content: ' ▾'; font-size: 11px; opacity: 0.5; }
@@ -305,7 +292,6 @@
         </svg>
         Load Games
       </button>
-      <button class="diag-btn" onclick="runDiagnostics()">🔬 Test Stats API</button>
     </div>
   </div>
 
@@ -338,14 +324,6 @@
   </div>
 </div>
 
-<!-- Diagnostics Panel -->
-<div id="diag-panel">
-  <div id="diag-header">
-    <span>🔬 Stats API Diagnostics</span>
-    <button id="diag-close" onclick="document.getElementById('diag-panel').classList.remove('open')">✕</button>
-  </div>
-  <div id="diag-body">Click "Test Stats API" to run…</div>
-</div>
 
 <!-- Tooltips (MLB-style: simple fixed divs, one per tooltip type) -->
 <div class="stat-tooltip gamelog-tooltip" id="gamelog-tooltip"></div>
@@ -924,19 +902,6 @@ function filterGames() {
   document.querySelectorAll('.side').forEach(el => el.classList.toggle('hidden', view !== 'ALL' && el.dataset.side !== view));
 }
 
-// ── Diagnostics ───────────────────────────────────────────
-async function runDiagnostics() {
-  const body = document.getElementById('diag-body');
-  document.getElementById('diag-panel').classList.add('open');
-  body.textContent = 'Testing…\n';
-  try {
-    const s = await fetchSchedule('12', nflSeasonYear || new Date().getFullYear(), nflSeasonType);
-    const g = (s.events || []).find(e => e.competitions[0].status.type.completed);
-    body.textContent += 'Schedule OK: ' + (s.events || []).length + ' games\n';
-    if (!g) { body.textContent += 'No completed game to test.'; return; }
-    body.textContent += 'Box score OK:\n' + JSON.stringify(await fetchBox(g.id, '12'), null, 1);
-  } catch(e) { body.textContent += 'FAILED: ' + e.message; }
-}
 </script>
 </body>
 </html>
