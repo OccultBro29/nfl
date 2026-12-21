@@ -286,8 +286,8 @@
   <div class="legend"><strong>How to read it:</strong> Index 0-100 blends opportunity drop (targets/carries/attempts, last 3 games vs. season average, in the player's own standard deviations), production drop, opponent weakness against that exact stat, and game script from the betting line. Click a row for the last 5 games. Only games before the selected week are used, so you can step back to past weeks to sanity-check picks.</div>
   <div class="controls-row">
     <div class="filter-bar">
-      <select class="f" id="pos" onchange="render()"><option value="ALL">All positions</option><option>QB</option><option>RB</option><option>WR</option><option>TE</option></select>
-      <select class="f" id="game" onchange="render()"><option value="ALL">All games</option></select>
+      <div class="multi-select" id="pos-wrap"><button class="multi-select-btn" id="pos-btn" onclick="msToggle('pos',event)"></button><div class="multi-select-dropdown" id="pos-dd"></div></div>
+      <div class="multi-select" id="game-wrap"><button class="multi-select-btn" id="game-btn" onclick="msToggle('game',event)"></button><div class="multi-select-dropdown" id="game-dd"></div></div>
     </div>
     <div class="status-bar" id="status-bar">Click <strong>Load Candidates</strong> to begin.</div>
   </div>
@@ -707,15 +707,15 @@ async function loadGames() {
     const events = d.events || [];
     if (!events.length) { say('No games for ' + navMainLabel()); $('rows').innerHTML = ''; return; }
     cutoff = Math.min(...events.map(e => Date.parse(e.date))); schedCache = {}; rows = []; slate = {}; odds = {};
-    const sel = ['<option value="ALL">All games</option>'], teams = [];
+    const gameOpts = [], teams = [];
     events.forEach(e => {
       const c = e.competitions[0], cs = c.competitors, o = c.odds && c.odds[0];
       if (o) { const m = /^(\S+)\s+(-?\d+(\.\d+)?)/.exec(o.details || ''); odds[e.id] = { total:o.overUnder, fav:m && m[1], spread:m ? Math.abs(+m[2]) : 0 }; }
       cs.forEach(t => { const x = cs.find(y => y !== t); slate[t.team.id] = { ev:e.id, abbr:t.team.abbreviation, oppId:x.team.id, oppAbbr:x.team.abbreviation, home:t.homeAway === 'home' }; teams.push(t.team.id); });
       const a = cs.find(t => t.homeAway === 'away'), h = cs.find(t => t.homeAway === 'home');
-      sel.push('<option value="' + e.id + '">' + a.team.abbreviation + ' @ ' + h.team.abbreviation + '</option>');
+      gameOpts.push([e.id, a.team.abbreviation + ' @ ' + h.team.abbreviation]);
     });
-    $('game').innerHTML = sel.join('');
+    msBuild('game', gameOpts);
     let n = 0;
     await Promise.all(teams.map(t => loadDef(t).catch(() => { defG[t] = []; }).then(() => say('Defense data ' + (++n) + '/' + teams.length + '\u2026'))));
     if (loadId !== _loadId) return;
@@ -737,8 +737,8 @@ async function loadGames() {
 const f1 = v => (Math.round(v * 10) / 10).toString();
 const sg = z => (z >= 0 ? '+' : '') + f1(z) + '\u03c3';
 function render() {
-  const pf = $('pos').value, gf = $('game').value;
-  shown = rows.filter(r => (pf === 'ALL' || r.pos === pf) && (gf === 'ALL' || r.ev === gf)).sort((a, b) => b.idx - a.idx).slice(0, 100);
+  const ps = msSel('pos'), gs = msSel('game');
+  shown = rows.filter(r => ps.includes(r.pos) && gs.includes(String(r.ev))).sort((a, b) => b.idx - a.idx).slice(0, 100);
   $('rows').innerHTML = shown.length ? shown.map((r, i) => {
     const o = r.og.det[0], p = r.pg.det.slice().sort((a, b) => b.z - a.z)[0];
     const bg = 'rgba(11,93,75,' + (.12 + clamp((r.idx - 35) / 65, 0, 1) * .88) + ')';
@@ -763,6 +763,27 @@ function toggle(i) {
       ks.map(k => '<td>' + (g.s[K[k]] || 0) + '</td>').join('') + '</tr>').join('') + '</table></td>';
   tr.after(d);
 }
+
+// ── Multi-select filters ──────────────────────────────────
+const MS = { pos:'positions', game:'games' };
+const msCbs = id => [].slice.call(document.querySelectorAll('.cb-' + id));
+function msBuild(id, items) {
+  $(id + '-dd').innerHTML = '<label class="multi-select-option all-option"><input type="checkbox" id="' + id + '-all" checked onchange="msAll(\'' + id + '\',this)"> All ' + MS[id] + '</label>' +
+    items.map(i => '<label class="multi-select-option"><input type="checkbox" class="cb-' + id + '" value="' + i[0] + '" checked onchange="msChange(\'' + id + '\')"> ' + i[1] + '</label>').join('');
+  msLabel(id);
+}
+function msSel(id) { return msCbs(id).filter(c => c.checked).map(c => c.value); }
+function msAll(id, cb) { msCbs(id).forEach(c => { c.checked = cb.checked; }); msChange(id); }
+function msChange(id) { $(id + '-all').checked = msCbs(id).every(c => c.checked); msLabel(id); render(); }
+function msLabel(id) {
+  const cs = msCbs(id), on = cs.filter(c => c.checked);
+  const t = on.length === cs.length ? 'All ' + MS[id] : !on.length ? 'None selected' : on.length <= 3 ? on.map(c => c.parentNode.textContent.trim()).join(', ') : on.length + ' ' + MS[id];
+  $(id + '-btn').innerHTML = t + ' <span class="multi-select-arrow">\u25be</span>';
+}
+function msToggle(id, e) { e.stopPropagation(); Object.keys(MS).forEach(k => { if (k !== id) $(k + '-dd').classList.remove('open'); }); $(id + '-dd').classList.toggle('open'); }
+document.addEventListener('click', e => Object.keys(MS).forEach(k => { if (!$(k + '-wrap').contains(e.target)) $(k + '-dd').classList.remove('open'); }));
+msBuild('pos', [['QB','QB'],['RB','RB'],['WR','WR'],['TE','TE']]);
+msBuild('game', []);
 </script>
 </body>
 </html>
