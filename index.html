@@ -221,19 +221,6 @@
   /* ── Roster loading placeholder ── */
   .tbd-roster { color: var(--text-light); font-style: italic; font-size: 12px; padding: 8px 0; text-align: center; }
 
-  /* ── Diagnostics ── */
-  .diag-btn { font-size: 12px; padding: 6px 12px; border: 1px dashed var(--border); border-radius: 5px; background: none; color: var(--text-muted); cursor: pointer; font-family: inherit; }
-  .diag-btn:hover { background: #ece6da; }
-  #diag-panel { display: none; position: fixed; bottom: 20px; right: 20px; width: 520px; max-height: 70vh; overflow-y: auto; background: #1a1a2e; color: #e2e8f0; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,0.4); z-index: 9998; font-family: monospace; font-size: 11px; }
-  #diag-panel.open { display: block; }
-  #diag-header { padding: 10px 14px; background: rgba(255,255,255,0.07); display: flex; justify-content: space-between; align-items: center; border-radius: 10px 10px 0 0; }
-  #diag-header span { font-weight: 700; font-size: 12px; }
-  #diag-close { background: none; border: none; color: #9ca3af; cursor: pointer; font-size: 16px; }
-  #diag-body { padding: 14px; white-space: pre-wrap; line-height: 1.5; }
-  .diag-ok   { color: #4ade80; }
-  .diag-err  { color: #f87171; }
-  .diag-warn { color: #fbbf24; }
-  .diag-key  { color: #93c5fd; }
 
   /* ── Date nav label ── */
   .date-nav-label::after { content: ' ▾'; font-size: 11px; opacity: 0.5; }
@@ -299,7 +286,6 @@
         </svg>
         Load Games
       </button>
-      <button class="diag-btn" onclick="runDiagnostics()">🔬 Test Stats API</button>
     </div>
   </div>
 
@@ -335,15 +321,6 @@
       Click <strong>Load Games</strong> to load the current week's matchups.
     </div>
   </div>
-</div>
-
-<!-- Diagnostics Panel -->
-<div id="diag-panel">
-  <div id="diag-header">
-    <span>🔬 Stats API Diagnostics</span>
-    <button id="diag-close" onclick="document.getElementById('diag-panel').classList.remove('open')">✕</button>
-  </div>
-  <div id="diag-body">Click "Test Stats API" to run…</div>
 </div>
 
 <!-- Tooltips (MLB-style: simple fixed divs, one per tooltip type) -->
@@ -1430,107 +1407,6 @@ function formatDOB(dateStr) {
     const age = Math.floor((Date.now()-d)/(365.25*24*3600*1000));
     return d.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}) + ' (' + age + ')';
   } catch(e) { return dateStr; }
-}
-
-
-function closeCalendar() { document.getElementById('calendar-dropdown').classList.remove('open'); }
-document.addEventListener('click', function(e) {
-  const cal = document.getElementById('calendar-dropdown');
-  if (cal && cal.classList.contains('open') && !cal.contains(e.target)) closeCalendar();
-});
-function calShiftMonth(delta, e) {
-  e.stopPropagation();
-  calViewDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth() + delta, 1);
-  renderCalendar();
-}
-function selectCalDay(year, month, day, e) {
-  e.stopPropagation();
-  
-  rosterCache = {}; statsCache = {};
-  updateDateDisplay();
-  closeCalendar();
-  loadGames();
-}
-function renderCalendar() {
-  const cal = document.getElementById('calendar-dropdown');
-  const year = calViewDate.getFullYear(), month = calViewDate.getMonth();
-  const monthLabel = calViewDate.toLocaleDateString('en-US',{month:'long',year:'numeric'});
-  
-  const firstDay = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month+1, 0).getDate();
-  const dows = ['Su','Mo','Tu','We','Th','Fr','Sa'];
-  let dayHtml = dows.map(function(d) { return '<div class="cal-dow">' + d + '</div>'; }).join('');
-  for (let i = 0; i < firstDay; i++) dayHtml += '<div class="cal-day empty"></div>';
-  for (let d = 1; d <= daysInMonth; d++) {
-    const ds = String(year) + String(month+1).padStart(2,'0') + String(d).padStart(2,'0');
-    let cls = 'cal-day';
-    if (ds === todayStr) cls += ' today';
-    if (ds === selectedStr) cls += ' selected';
-    dayHtml += '<div class="' + cls + '" onclick="selectCalDay(' + year + ',' + month + ',' + d + ',event)">' + d + '</div>';
-  }
-  cal.innerHTML =
-    '<div class="cal-header"><button class="cal-nav-btn" onclick="calShiftMonth(-1,event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button><div class="cal-month-label">' + monthLabel + '</div><button class="cal-nav-btn" onclick="calShiftMonth(1,event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button></div>' +
-    '<div class="cal-grid">' + dayHtml + '</div>';
-}
-
-// ── Diagnostics ───────────────────────────────────────────
-async function runDiagnostics() {
-  const panel = document.getElementById('diag-panel');
-  const body  = document.getElementById('diag-body');
-  panel.classList.add('open');
-  body.innerHTML = 'Running diagnostics\u2026\n\n';
-  const log = function(msg, cls) { body.innerHTML += cls ? '<span class="' + cls + '">' + msg + '</span>\n' : msg + '\n'; };
-  const TEST_ID = '3139477';
-  const yr = nflSeasonYear || new Date().getFullYear();
-  log('Patrick Mahomes (ID: ' + TEST_ID + ') | season=' + nflSeasonYear + ' type=' + nflSeasonType + ' week=' + nflWeek + '\n');
-  var TEST_ID2 = '4374302'; // player from user's example URL
-  const endpoints = [
-    ['Common v3 /stats (Mahomes)',   'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + TEST_ID + '/stats'],
-    ['Common v3 /stats (example)',   'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + TEST_ID2 + '/stats'],
-    ['Game log (Mahomes)',           'https://site.api.espn.com/apis/common/v3/sports/football/nfl/athletes/' + TEST_ID + '/gamelog?season=' + (yr-1)],
-    ['Core API prev year',           ESPN_CORE + '/seasons/' + (yr-1) + '/types/2/athletes/' + TEST_ID + '/statistics/0'],
-    ['StatisticsLog',                ESPN_CORE + '/athletes/' + TEST_ID + '/statisticslog'],
-  ];
-  for (const ep of endpoints) {
-    const label = ep[0], url = ep[1];
-    log('\n\u2500\u2500 ' + label + ' \u2500\u2500');
-    log('   ' + url, 'diag-key');
-    try {
-      const d = await fetchWithFallback(url);
-      if (isProxyError(d)) { log('   \u2717 PROXY ERROR: ' + (d.message||d.error), 'diag-err'); continue; }
-      const keys = Object.keys(d || {});
-      log('   \u2713 Keys: [' + keys.join(', ') + ']', 'diag-ok');
-
-      // Common v3 /stats — show categories structure in detail
-      if (d.categories && d.categories.length) {
-        log('   categories (' + d.categories.length + '):');
-        d.categories.forEach(function(cat) {
-          log('     cat: ' + (cat.name||cat.displayName||'?'));
-          if (cat.names) log('       names: [' + (cat.names||[]).slice(0,6).join(', ') + ']');
-          if (cat.totals) log('       totals (career): [' + (cat.totals||[]).slice(0,6).join(', ') + ']');
-          if (cat.seasonTotals) log('       seasonTotals: [' + (cat.seasonTotals||[]).slice(0,6).join(', ') + ']');
-          if (cat.stats) log('       stats[0]: ' + (cat.stats[0]&&cat.stats[0].name) + '=' + (cat.stats[0]&&cat.stats[0].displayValue));
-          if (cat.careerStats) log('       careerStats[0]: ' + (cat.careerStats[0]&&cat.careerStats[0].name) + '=' + (cat.careerStats[0]&&cat.careerStats[0].displayValue));
-        });
-      }
-      // Core API splits
-      if (d.splits && d.splits.categories) {
-        const cats = d.splits.categories;
-        log('   splits.categories: [' + cats.map(function(c){return c.name;}).join(', ') + ']');
-        const samples = cats.reduce(function(a,c){return a.concat(c.stats||[]);}, []).slice(0,5);
-        log('   sample: ' + samples.map(function(s){return s.name+'='+s.displayValue;}).join(', '));
-      }
-      // Statisticslog
-      if (d.entries || d.items) {
-        var entries = d.entries || d.items;
-        var regEntries = entries.filter(function(e){return (e.$ref||'').indexOf('/types/2/')!==-1;});
-        log('   entries: ' + entries.length + ' total, ' + regEntries.length + ' regular season', 'diag-ok');
-        if (regEntries[0]) log('   first ref: ' + regEntries[0].$ref);
-      }
-      if (d.events) log('   events: ' + d.events.length, 'diag-ok');
-    } catch(e) { log('   \u2717 FAILED: ' + e.message, 'diag-err'); }
-  }
-  log('\nProxy index: ' + workingProxy + '\nDone.');
 }
 </script>
 </body>
